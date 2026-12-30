@@ -1,0 +1,15 @@
+/artifacts/
+bin/
+obj/
+*.csproj.user
+/ForgeHUD/
+/Testing/
+/ForgeSkin/Editor/
+/ForgeSkin/Backend/
+node_modules/
+tests/
+*.test.*
+*.测试.*
+*.pdb
+*.forgeskin
+*.forgeskinshared
