@@ -6,29 +6,49 @@ from pathlib import Path
 import shutil
 import zipfile
 
-VERSION = "1.2.5"
+VERSION = "1.2.7"
+PACKAGE_NAME = "ForgeFrameGen_Extended"
 SOURCE = "https://github.com/mimiichiu/ForgeFrameGen-Community"
 COMMUNITY = Path("BepInEx/plugins/ForgeFrameGen-Community")
 PATCHERS = Path("BepInEx/patchers/ForgeFrameGen-Community")
-NATIVE = ("ForgeFrameGen.Native.dll", "ForgeFrameGen.XeFG.dll", "ForgeFrameGen.WarpInput.dll", "MFGUnlocker.dll")
+NATIVE = ("ForgeFrameGen.Native.dll", "MFGUnlocker.dll")
 OPTIONAL = ("libxell.dll", "libxess_fg.dll", "nvngx_latewarp.dll")
 LICENSES = ("Intel-XeSS-Headers-LICENSE.txt", "MFG-Unlocker-LICENSE.txt", "NVIDIA-NVAPI-LICENSE.txt",
             "reflex2-warp-lab-LICENSE.txt", "Reflex2Warp-LICENSE.txt")
-README = """# ForgeFrameGen Community 1.2.5
+README = """# ForgeFrameGen Extended
 
-Unofficial community runtime replacement for NAinfini ForgeFrameGen 1.2.0, with XeFG, multipliers, latency telemetry, and experimental in-game Reflex 2 Frame Warp. The expansion depends on the official ForgeFrameGen and ForgeCore packages.
+Advanced graphics extension for GTFO, based on NAinfini ForgeFrameGen 1.2.0. Extended adds XeFG multi-frame generation, expanded frame-generation controls, real-time telemetry and experimental NVIDIA Reflex 2 Frame Warp.
 
 ## Installation
 
-Install the dependencies declared in manifest.json. Close GTFO before installing. Remove any earlier Community extension package (including duplicates) before installing this release. Keep the official NAinfini packages installed.
+Install the ForgeFrameGen and ForgeCore dependencies listed in manifest.json through your mod manager. Close GTFO before installing. Remove any earlier Community or Extended runtime replacement (including duplicate folders) to prevent two preloaders running. Keep the official NAinfini packages installed.
 
 ## Runtime architecture
 
-The package contains the complete compiled ForgeFrameGen.Community.Runtime.dll and ForgeFrameGen.Native.dll. The managed assembly is shipped in patchers alongside the Community preloader so BepInEx does not discover it as a second independent plugin. The preloader checks the installed official 1.2.0 version, copies the complete DLLs and required dependency SDK libraries into a cache folder, and selects the community implementation for the original plugin registration using Harmony. The original files remain intact. No binary delta files or binary reconstruction are used.
+The package contains seven complete DLLs. The original ForgeFrameGen 1.2.0 and ForgeCore are installed separately. The preloader checks the upstream version, copies the full community runtime and dependency SDK libraries into the runtime cache, and selects the Extended implementation using Harmony. Original files remain intact; binary delta reconstruction is not used.
 
-The native code is a compiled C++ DirectX bridge. The package also contains the native XeFG and WarpInput DLLs. The latter captures raw mouse movement while Frame Warp is active. MFGUnlocker is a modified headless build; the preparation script is public. Vendor runtime DLLs retain their own license terms. Source and build instructions: https://github.com/mimiichiu/ForgeFrameGen-Community
+The C++ DirectX bridge includes the XeFG backend and raw mouse input listener as directly compiled source modules. These were separate DLLs in prior versions and are now linked into ForgeFrameGen.Native.dll. No executable code is embedded, compressed, or extracted to hide additional DLLs.
 
-Independent high-refresh-rate presentation is excluded from compilation. Experimental in-game Frame Warp remains available and is mutually exclusive with frame generation. AI-assisted development was used. GPU compatibility and timing support vary. The full runtime approach removes binary delta files; native code and runtime redirection still require independent reviewer examination.
+### Managed (.NET) DLLs
+
+- ForgeFrameGen.Community.Preloader.dll — early initialization and runtime selection.
+- ForgeFrameGen.Community.Runtime.dll — Unity/BepInEx integration, menu, settings, telemetry, and camera/HUD integration.
+
+### Native DLLs
+
+- ForgeFrameGen.Native.dll — compiled community C++ DirectX bridge, DLSS/FSR/XeFG, XeLL/Reflex controls, timing, Frame Warp and raw mouse input.
+- MFGUnlocker.dll — headless modified upstream MFG Unlocker provider. The public source and preparation script are documented in the source repository.
+- libxess_fg.dll — Intel XeSS frame generation runtime.
+- libxell.dll — Intel XeLL low-latency runtime.
+- nvngx_latewarp.dll — NVIDIA Frame Warp runtime.
+
+Vendor runtime DLLs retain their respective terms. The original DLSS, FSR and Streamline SDK libraries come from the official dependency. Hardware compatibility varies; the experimental in-game Frame Warp option is mutually exclusive with frame generation. Independent high-refresh-rate presentation remains excluded from the build.
+
+## Source and release history
+
+https://github.com/mimiichiu/ForgeFrameGen-Community
+
+The source repository contains the native C++ sources, the managed code and build scripts. Extended continues the previous Community implementation; see the changelog for the removal of binary deltas and the DLL consolidation. AI-assisted development was used.
 
 ## Credits
 
@@ -62,12 +82,18 @@ def main():
     shutil.copytree(args.build / "lang", community / "lang")
     for name in ("icon.png", "ForgeFrameGen-LICENSE.txt"):
         shutil.copy2(args.assets / name, out)
-    manifest = dict(name="ForgeFrameGen_Community", version_number=VERSION, website_url=SOURCE,
-        description="Community full DLL runtime for ForgeFrameGen 1.2.0: XeFG, extended telemetry, experimental Reflex 2 Frame Warp and history repair.",
+    manifest = dict(name=PACKAGE_NAME, version_number=VERSION, website_url=SOURCE,
+        description="Advanced graphics extension for GTFO: XeFG, extended telemetry, DLSS and FSR controls, and experimental Reflex 2 Frame Warp. Requires ForgeFrameGen.",
         dependencies=["BepInEx-BepInExPack_GTFO-3.2.4", "NAinfini-ForgeCore-1.2.0", "NAinfini-ForgeFrameGen-1.2.0"])
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (out / "README.md").write_text(README, encoding="utf-8")
-    (out / "CHANGELOG.md").write_text("# 1.2.5\n\n- Ship complete compiled DLLs; remove binary delta reconstruction.\n- Discover dependency directories recursively for mod managers.\n- Remove independent high-refresh presentation from the compiled native runtime.\n- Preserve existing in-game Frame Warp, XeFG, DLSS and FSR functionality.\n", encoding="utf-8")
+    (out / "CHANGELOG.md").write_text("# 1.2.7 — Integrated native modules\n\n- Directly link XeFG and WarpInput source into the native DirectX bridge, reducing the package from 9 DLLs to 7.\n- Keep Intel, NVIDIA and MFG Unlocker runtime libraries separate and reuse the official ForgeCore/ForgeFrameGen dependencies.\n- Preserve FG modes, latency telemetry, input timing, and experimental Frame Warp.\n\n# 1.2.6\n\n- ForgeFrameGen Extended branding and dark metallic icon.\n\n# 1.2.5\n\n- Removed binary delta reconstruction after the original Community submission was declined for binary delta and native code review complexity. Complete DLLs now ship directly; native code remains subject to review.\n", encoding="utf-8")
+    (community / "ForgeFrameGen.Extended.runtime.json").write_text(json.dumps({
+        "version": VERSION,
+        "native": "ForgeFrameGen.Native.dll",
+        "source": SOURCE,
+        "integrated_modules": ["XeFG", "WarpInput"]
+    }, indent=2) + "\n", encoding="utf-8")
     hashes = []
     for file in sorted(out.rglob("*.dll")):
         hashes.append(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.relative_to(out).as_posix()}")

@@ -111,7 +111,6 @@ int ReadFrameWarpInputUs();
 int ReadInputDisplayUs();
 int64_t FrameInputStamp(int frame);
 int ReadXeFgInputUs();
-void SetXeFgInputStamp(int frame, int64_t qpc);
 int ReadFrameWarpAdvanceUs();
 long long ReadFrameWarpCorrections();
 void TrackDisplay(IDXGISwapChain* chain, int kind);

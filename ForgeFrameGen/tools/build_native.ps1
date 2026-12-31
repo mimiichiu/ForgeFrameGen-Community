@@ -74,7 +74,7 @@ if ($missing.Count -gt 0) {
 $build = Join-Path $repo 'artifacts/native/ForgeFrameGen/production'
 & cmake -S (Join-Path $package 'native') -B $build -G 'Visual Studio 17 2022' -A x64 ('-DDLSS_SDK=' + $sdk) ('-DSTREAMLINE_SDK=' + $slFiles) ('-DFFX_SDK=' + $ffx)
 if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
-& cmake --build $build --config Release --target ForgeFrameGen.Native ForgeFrameGen.XeFG ForgeFrameGen.WarpInput
+& cmake --build $build --config Release --target ForgeFrameGen.Native
 if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
 # NVIDIA's and AMD's files go beside the bridge unchanged (byte for byte, signatures intact); the project copies this one folder into the plugin.
 $out = Join-Path $build 'Release'

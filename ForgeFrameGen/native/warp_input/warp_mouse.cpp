@@ -73,9 +73,9 @@ DWORD WINAPI InputThread(void*)
 }
 }
 
-// Loaded by ForgeFrameGen.Native.dll in the game process. Returns the raw-input
+// Runs inside ForgeFrameGen.Native.dll in the game process. Returns the raw-input
 // listener thread handle (signalled if the listener fails), or null on failure.
-extern "C" __declspec(dllexport) HANDLE WINAPI ForgeFrameGenWarpInputStart()
+HANDLE WINAPI StartWarpInput()
 {
     if (state || parentProcess || mapping) return nullptr;
     gamePid = GetCurrentProcessId();

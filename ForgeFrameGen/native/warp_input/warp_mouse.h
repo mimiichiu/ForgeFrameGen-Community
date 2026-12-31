@@ -3,6 +3,9 @@
 #include <string>
 #include <cstdint>
 
+// Starts the in-process raw mouse listener compiled into the native bridge.
+HANDLE WINAPI StartWarpInput();
+
 struct WarpMouseReport { int64_t t, x, y; };
 constexpr unsigned WarpMouseHistorySize = 64;
 struct WarpMouseState {

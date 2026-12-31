@@ -25,7 +25,7 @@ internal static class CommunityBootstrap
         "amd_fidelityfx_upscaler_dx12.dll", "nvngx_dlss.dll", "nvngx_dlssg.dll",
         "sl.common.dll", "sl.dlss_g.dll", "sl.interposer.dll", "sl.pcl.dll", "sl.reflex.dll"
     };
-    private static readonly string[] RequiredCommunity = { PackageFiles.NativeFile, "ForgeFrameGen.XeFG.dll", "ForgeFrameGen.WarpInput.dll" };
+    private static readonly string[] RequiredCommunity = { PackageFiles.NativeFile };
     private static readonly string[] OptionalCommunity = { "MFGUnlocker.dll", "libxell.dll", "libxess_fg.dll", "nvngx_latewarp.dll" };
 
     internal static void Prepare()
@@ -34,7 +34,7 @@ internal static class CommunityBootstrap
         var log = BepInEx.Logging.Logger.CreateLogSource("ForgeFrameGen.Community");
         var patchers = Path.Combine(Paths.BepInExRootPath, "patchers");
         var managed = Directory.GetFiles(patchers, ManagedFile, SearchOption.AllDirectories).Single();
-        var directory = Directory.GetFiles(Paths.PluginPath, "ForgeFrameGen.XeFG.dll", SearchOption.AllDirectories)
+        var directory = Directory.GetFiles(Paths.PluginPath, "ForgeFrameGen.Extended.runtime.json", SearchOption.AllDirectories)
             .Select(file => Path.GetDirectoryName(file)!)
             .Where(folder => File.Exists(Path.Combine(folder, PackageFiles.NativeFile)))
             .Single();
@@ -45,7 +45,7 @@ internal static class CommunityBootstrap
         Verify(original, ExpectedUpstreamManaged);
         Verify(Path.Combine(upstream, PackageFiles.NativeFile), ExpectedUpstreamNative);
         var patch = Directory.GetFiles(patchers, "ForgeFrameGen.Preloader.dll", SearchOption.AllDirectories).Single();
-        var runtime = Path.Combine(Paths.BepInExRootPath, "cache", "ForgeFrameGen-Community", "full-runtime");
+        var runtime = Path.Combine(Paths.BepInExRootPath, "cache", "ForgeFrameGen-Community", "full-runtime-1.2.7");
         Directory.CreateDirectory(runtime);
         Copy(managed, Path.Combine(runtime, ManagedFile));
         foreach (string file in Shared) Copy(Path.Combine(upstream, file), Path.Combine(runtime, file));
@@ -69,7 +69,7 @@ internal static class CommunityBootstrap
             harmony.Patch(initialize, prefix: new HarmonyMethod(typeof(CommunityBootstrap), nameof(SkipOriginal)));
             harmony.Patch(loadPlugin, prefix: new HarmonyMethod(typeof(CommunityBootstrap), nameof(SelectImplementation)));
             RuntimeFolder = runtime;
-            log.LogInfo("Community full DLL runtime prepared. Original ForgeFrameGen files stay intact; no binary deltas used.");
+            log.LogInfo("Extended full runtime prepared with integrated XeFG and WarpInput. Original ForgeFrameGen files stay intact; no binary deltas used.");
         }
         catch
         {

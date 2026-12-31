@@ -578,15 +578,8 @@ void StartWarpMouse()
         g_warpMouse = static_cast<WarpMouseState*>(MapViewOfFile(g_warpMouseMap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(WarpMouseState)));
     }
     if (!g_warpMouse) return;
-    const auto path = g_folder + L"\\ForgeFrameGen.WarpInput.dll";
-    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
-    static HMODULE warpInput = nullptr;
-    if (!warpInput) warpInput = LoadLibraryW(path.c_str());
-    if (!warpInput) return;
-    static auto startWarpInput = reinterpret_cast<HANDLE (WINAPI*)()>(GetProcAddress(warpInput, "ForgeFrameGenWarpInputStart"));
-    if (!startWarpInput) return;
     InterlockedExchange(&g_warpMouse->ready, 0);
-    g_warpMouseProcess = startWarpInput();
+    g_warpMouseProcess = StartWarpInput();
 }
 void SetWarpHistory(int enabled) { g_historyEnabled = enabled != 0; }
 void SetFrameWarp(int enabled)

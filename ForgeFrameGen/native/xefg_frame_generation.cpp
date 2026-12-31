@@ -21,8 +21,7 @@ std::atomic<bool> capTarget{false};
 std::atomic<int> wantedLatencyMode{0}, actualLatencyMode{0}, renderLatencyUs{-1};
 std::atomic<int> baseFpsMilli{0}, outputFpsMilli{0}, simToPresentUs{-1};
 XeFgLatency outputTiming;
-std::atomic<int> inputFrame{0};
-std::atomic<int64_t> inputStamp{0};
+std::atomic<int> syncMode{0};
 
 #define XE_FUNCTIONS(X) \
     X(xefgSwapChainD3D12CreateContext) X(xefgSwapChainGetProperties) \
@@ -99,6 +98,7 @@ class XeFg final : public Backend {
         sleep = reinterpret_cast<decltype(sleep)>(GetProcAddress(latencyModule, "xellSleep"));
         reports = reinterpret_cast<decltype(reports)>(GetProcAddress(latencyModule, "xellGetFramesReports"));
         marker = reinterpret_cast<decltype(marker)>(GetProcAddress(latencyModule, "xellAddMarkerData"));
+        reports = reinterpret_cast<decltype(reports)>(GetProcAddress(latencyModule, "xellGetFramesReports"));
         if (!createLatency || !destroyLatency || !setSleep || !sleep || !marker) throw std::runtime_error("XeLL API incomplete");
     }
 
@@ -317,7 +317,7 @@ public:
             if (start) { marker(latency, frameId, XELL_RENDERSUBMIT_END); ReflexMarker(RENDERSUBMIT_END, frameId); }
             marker(latency, frameId, start ? XELL_PRESENT_START : XELL_PRESENT_END);
             ReflexMarker(start ? PRESENT_START : PRESENT_END, frameId);
-            if (start) outputTiming.PresentStart(static_cast<int>(frameId), inputFrame == static_cast<int>(frameId) ? inputStamp.load() : 0);
+            if (start) outputTiming.PresentStart(static_cast<int>(frameId), FrameInputStamp(static_cast<int>(frameId)));
         }
     }
     void LeaveOut(int frame, const DXGI_SWAP_CHAIN_DESC1&, ID3D12Resource*) override
@@ -440,7 +440,15 @@ public:
     }
 };
 }
-void SetXeFgInputStamp(int frame, int64_t qpc) { inputStamp = qpc; inputFrame = frame; }
+void SetXeFgVSync(int mode) { syncMode = std::clamp(mode, 0, 2); }
+void ApplyXeFgVSync(UINT& interval, UINT& flags, UINT chainFlags)
+{
+    const int mode = syncMode.load();
+    if (mode == 0) return;
+    interval = mode == 2 ? 1 : 0;
+    if (interval || !(chainFlags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING)) flags &= ~DXGI_PRESENT_ALLOW_TEARING;
+    else flags |= DXGI_PRESENT_ALLOW_TEARING;
+}
 int ReadXeFgInputUs() { return outputTiming.ReadInputDelay(); }
 Backend& XeFgBackend() { static XeFg backend; return backend; }
 void SetXeFgOptions(int multiplier, int target) { wantedMultiplier = std::clamp(multiplier, 2, 6); targetFps = std::clamp(target, 0, 300); }
