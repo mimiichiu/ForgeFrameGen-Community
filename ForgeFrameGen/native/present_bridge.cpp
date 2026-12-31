@@ -652,7 +652,7 @@ class Bridge final : public IDXGISwapChain2
             barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
             barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
             slot.list->ResourceBarrier(2, barriers);
-            const bool warped = fg::RecordFrameWarp(index, slot.list.Get(), _queue.Get(), slot.shared12.Get(), slot.backbuffer.Get(), _window);
+            const bool warped = fg::RecordFrameWarp(index, slot.list.Get(), _queue.Get(), slot.shared12.Get(), slot.backbuffer.Get());
             if (!warped)
                 slot.list->CopyResource(slot.backbuffer.Get(), slot.shared12.Get());
             for (auto &barrier : barriers) std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
@@ -667,7 +667,6 @@ class Bridge final : public IDXGISwapChain2
             ID3D12CommandList *lists[] = {slot.list.Get()};
             if (warped) fg::QueueWarpGate(index, _queue.Get());
             _queue->ExecuteCommandLists(1, lists);
-            fg::PublishIndependentWarp(_queue.Get());
             if (warped) fg::LatchWarpCamera(index);
             if (_kind == 3) fg::ApplyXeFgVSync(interval, flags, _desc.Flags);
             fg::Prepare(index, _desc, interval, slot.backbuffer.Get());
@@ -1434,8 +1433,6 @@ __declspec(dllexport) int ForgeFrameGen_ReadXeFgRenderLatency() { return fg::Rea
 __declspec(dllexport) int ForgeFrameGen_ReadXeFgLatencyMode() { return fg::ReadXeFgLatencyMode(); }
 __declspec(dllexport) void ForgeFrameGen_SetFrameWarp(int enabled) { fg::SetFrameWarp(enabled); }
 __declspec(dllexport) void ForgeFrameGen_SetWarpHistory(int enabled) { fg::SetWarpHistory(enabled); }
-__declspec(dllexport) void ForgeFrameGen_SetIndependentWarp(int enabled) { fg::SetIndependentWarp(enabled); }
-__declspec(dllexport) int ForgeFrameGen_ReadIndependentFps() { return fg::ReadIndependentFps(); }
 __declspec(dllexport) void ForgeFrameGen_SetInputCapture(int enabled) { fg::SetInputCapture(enabled); }
 __declspec(dllexport) void ForgeFrameGen_PublishWarpCamera(const fg::FrameParams* params) { fg::PublishWarpCamera(params); }
 __declspec(dllexport) void ForgeFrameGen_FrameWarpDiagnostics(long long* count, int* reason, int* rendered, int* target) { fg::FrameWarpDiagnostics(count, reason, rendered, target); }

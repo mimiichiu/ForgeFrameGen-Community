@@ -11,7 +11,7 @@ namespace ForgeFrameGen;
 /// native bridge from the plugin folder and installs the graphics hooks, which replace the game's swap chain with the present bridge,
 /// whatever the player's settings say: frame generation and DLSS then switch on and off while the game runs. A PC that cannot run frame
 /// generation (the native side checks the card and the driver) keeps the game's own swap chain and logs why. It patches no assembly.</summary>
-[PatcherPluginInfo("Community.ForgeFrameGen.Preloader", "Forge FrameGen Community preloader", "1.0.0")]
+[PatcherPluginInfo("Community.ForgeFrameGen.Preloader", "Forge FrameGen Community preloader", "1.2.5")]
 public sealed unsafe class Preloader : BasePatcher
 {
     public Preloader() { try { CommunityBootstrap.Prepare(); } catch (Exception e) { BepInEx.Logging.Logger.CreateLogSource("ForgeFrameGen.Community").LogError(e); } }

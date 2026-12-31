@@ -1,6 +1,6 @@
 # ForgeFrameGen Community
 
-Unofficial GTFO graphics extension derived from NAinfini's [ForgeFrameGen](https://github.com/NAinfini/GTFO-Forge-Mods). It adds XeFG, experimental Reflex 2 Frame Warp, extended frame telemetry and input integration. This repository contains the development source snapshot, including experimental code. It is not a byte-for-byte reproduction claim for previously distributed packages.
+Unofficial GTFO graphics extension derived from NAinfini's [ForgeFrameGen](https://github.com/NAinfini/GTFO-Forge-Mods). It adds XeFG, experimental Reflex 2 Frame Warp, extended frame telemetry and input integration. Version 1.2.5 ships complete compiled DLLs. This repository contains the source of the community runtime and its build tools. Earlier binary packages are historical builds.
 
 ## Build
 
@@ -12,9 +12,9 @@ Set `GTFO_BEPINEX_PATH` to the profile's BepInEx directory and run:
 dotnet build ForgeFrameGen/ForgeFrameGen.csproj -c Release
 ```
 
-The build script obtains pinned SDK files from upstream repositories and checks SHA-256. Optional Intel and NVIDIA proprietary runtime files must be obtained separately under their applicable terms. See ForgeFrameGen/tools/build_native.ps1 for optional environment variables. ForgeFrameGen/tools/make_community_delta.py creates the deltas for the official dependency binaries. The bootstrap validates the base and output hashes before loading its implementation.
+The build script obtains pinned SDK files from upstream repositories and checks SHA-256. Optional Intel and NVIDIA proprietary runtime files must be obtained separately under their applicable terms. See ForgeFrameGen/tools/build_native.ps1 for optional environment variables. ForgeFrameGen/tools/package_community.py packages complete compiled DLLs and explicitly supplied licensed release assets. The bootstrap checks the official 1.2.0 dependency hashes, copies the full DLLs into the runtime cache and selects the community implementation using Harmony. It performs no binary delta reconstruction.
 
-The source includes the mouse-input DLL and preloader. The upstream ForgeCore and ForgeFrameGen packages remain separate runtime dependencies.
+The source includes the mouse-input DLL and preloader. The independent high-refresh presentation experiment is excluded from the build. The community implementation replaces the upstream plugin registration at runtime and continues to depend on its SDK libraries. The upstream ForgeCore and ForgeFrameGen packages remain separate runtime dependencies.
 
 ## Licensing and credits
 

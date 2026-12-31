@@ -20,7 +20,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
 add_library(ForgeFrameGen.Native SHARED forge_framegen.cpp present_bridge.cpp frame_generation.cpp dlss_frame_generation.cpp fsr_frame_generation.cpp xefg_bridge.cpp xefg_latency.cpp
-  screen_pass.cpp warp_history.cpp independent_warp.cpp vendor/reflex2warp/overlay.cpp fsr_upscale.cpp ffx_runtime.cpp ../tools/framewarp-probe/latewarp.cpp)
+  screen_pass.cpp warp_history.cpp fsr_upscale.cpp ffx_runtime.cpp ../tools/framewarp-probe/latewarp.cpp)
 target_include_directories(ForgeFrameGen.Native PRIVATE "${DLSS_SDK}/include" "${STREAMLINE_SDK}/include" "${FFX_SDK}/Kits/FidelityFX/api/include"
   "${FFX_SDK}/Kits/FidelityFX/upscalers/include" "${FFX_SDK}/Kits/FidelityFX/framegeneration/include")
 target_compile_definitions(ForgeFrameGen.Native PRIVATE UNICODE _UNICODE)

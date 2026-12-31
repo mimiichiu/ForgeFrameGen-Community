@@ -98,14 +98,11 @@ void ReadXeFgMetrics(int* baseFpsMilli, int* outputFpsMilli, int* simToPresentUs
 void SetDlssMultiplier(int multiplier);
 void SetFrameWarp(int enabled);
 void SetWarpHistory(int enabled);
-void SetIndependentWarp(int enabled);
-int ReadIndependentFps();
-void PublishIndependentWarp(ID3D12CommandQueue* queue);
 void PublishWarpCamera(const FrameParams* params);
 void SetInputCapture(int enabled);
 int FrameWarpStatus();
 void FrameWarpDiagnostics(long long* evaluated, int* reason, int* rendered, int* target);
-bool RecordFrameWarp(unsigned slot, ID3D12GraphicsCommandList* list, ID3D12CommandQueue* queue, ID3D12Resource* source, ID3D12Resource* backbuffer, HWND window);
+bool RecordFrameWarp(unsigned slot, ID3D12GraphicsCommandList* list, ID3D12CommandQueue* queue, ID3D12Resource* source, ID3D12Resource* backbuffer);
 int ReadFrameWarpGpuUs();
 void PublishWarpMovement(int frame, float horizontal, float vertical);
 void QueueWarpGate(unsigned slot, ID3D12CommandQueue* queue);

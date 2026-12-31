@@ -2,81 +2,101 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.IO.Compression;
 using System.Security.Cryptography;
-using System.Runtime.InteropServices;
 using BepInEx;
 using HarmonyLib;
 using BepInEx.Unity.IL2CPP;
 
 namespace ForgeFrameGen;
 
+/// <summary>Loads the community build as ordinary, complete DLLs. The upstream
+/// package supplies its approved SDK libraries and original plugin registration.
+/// No original assembly is rewritten on disk and no binary delta is applied.</summary>
 internal static class CommunityBootstrap
 {
     internal static string? RuntimeFolder;
     private static Assembly? _implementation;
-    private static readonly string[] Shared = { "amd_fidelityfx_framegeneration_dx12.dll", "amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_upscaler_dx12.dll", "nvngx_dlss.dll", "nvngx_dlssg.dll", "sl.common.dll", "sl.dlss_g.dll", "sl.interposer.dll", "sl.pcl.dll", "sl.reflex.dll" };
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool CreateHardLink(string file, string existing, IntPtr unused);
+    private const string ManagedFile = "ForgeFrameGen.Community.Runtime.dll";
+    private const string ExpectedUpstreamManaged = "32419111012FFD5E49F227CB7FF836FD252FABC46876E1ADEFB4EB3D48061590";
+    private const string ExpectedUpstreamNative = "7049C2739E9B7503AA0C15D4E842DDC6BC28CFDE9496CCA93570038D91D27DEF";
+    private static readonly string[] Shared =
+    {
+        "amd_fidelityfx_framegeneration_dx12.dll", "amd_fidelityfx_loader_dx12.dll",
+        "amd_fidelityfx_upscaler_dx12.dll", "nvngx_dlss.dll", "nvngx_dlssg.dll",
+        "sl.common.dll", "sl.dlss_g.dll", "sl.interposer.dll", "sl.pcl.dll", "sl.reflex.dll"
+    };
+    private static readonly string[] RequiredCommunity = { PackageFiles.NativeFile, "ForgeFrameGen.XeFG.dll", "ForgeFrameGen.WarpInput.dll" };
+    private static readonly string[] OptionalCommunity = { "MFGUnlocker.dll", "libxell.dll", "libxess_fg.dll", "nvngx_latewarp.dll" };
+
     internal static void Prepare()
     {
+        if (RuntimeFolder != null) return;
         var log = BepInEx.Logging.Logger.CreateLogSource("ForgeFrameGen.Community");
-        var directory = Path.Combine(Paths.PluginPath, "ForgeFrameGen-Community");
+        var patchers = Path.Combine(Paths.BepInExRootPath, "patchers");
+        var managed = Directory.GetFiles(patchers, ManagedFile, SearchOption.AllDirectories).Single();
+        var directory = Directory.GetFiles(Paths.PluginPath, "ForgeFrameGen.XeFG.dll", SearchOption.AllDirectories)
+            .Select(file => Path.GetDirectoryName(file)!)
+            .Where(folder => File.Exists(Path.Combine(folder, PackageFiles.NativeFile)))
+            .Single();
         var original = Directory.GetFiles(Paths.PluginPath, "ForgeFrameGen.dll", SearchOption.AllDirectories).Single();
         var upstream = Path.GetDirectoryName(original)!;
-        var patch = Directory.GetFiles(Path.Combine(Paths.BepInExRootPath, "patchers"), "ForgeFrameGen.Preloader.dll", SearchOption.AllDirectories).Single();
-        var runtime = Path.Combine(Paths.BepInExRootPath, "cache", "ForgeFrameGen-Community");
+        // Exact upstream version guard: the full community build uses the SDKs
+        // supplied with this known version of the official dependency.
+        Verify(original, ExpectedUpstreamManaged);
+        Verify(Path.Combine(upstream, PackageFiles.NativeFile), ExpectedUpstreamNative);
+        var patch = Directory.GetFiles(patchers, "ForgeFrameGen.Preloader.dll", SearchOption.AllDirectories).Single();
+        var runtime = Path.Combine(Paths.BepInExRootPath, "cache", "ForgeFrameGen-Community", "full-runtime");
         Directory.CreateDirectory(runtime);
-        Apply(original, Path.Combine(directory, "managed.delta.gz"), Path.Combine(runtime, "ForgeFrameGen.Community.Runtime.dll"));
-        Apply(Path.Combine(upstream, "ForgeFrameGen.Native.dll"), Path.Combine(directory, "native.delta.gz"), Path.Combine(runtime, "ForgeFrameGen.Native.dll"));
-        foreach (string file in Shared) Link(Path.Combine(upstream, file), Path.Combine(runtime, file));
-        foreach (string file in new[] { "ForgeFrameGen.XeFG.dll", "ForgeFrameGen.WarpInput.dll", "MFGUnlocker.dll", "libxell.dll", "libxess_fg.dll", "nvngx_latewarp.dll" })
+        Copy(managed, Path.Combine(runtime, ManagedFile));
+        foreach (string file in Shared) Copy(Path.Combine(upstream, file), Path.Combine(runtime, file));
+        foreach (string file in RequiredCommunity) Copy(Path.Combine(directory, file), Path.Combine(runtime, file));
+        foreach (string file in OptionalCommunity)
         {
-            string source = Path.Combine(directory, file), dest = Path.Combine(runtime, file);
-            if (File.Exists(source)) Link(source, dest); else if (File.Exists(dest)) File.Delete(dest);
+            string source = Path.Combine(directory, file), destination = Path.Combine(runtime, file);
+            if (File.Exists(source)) Copy(source, destination);
+            else if (File.Exists(destination)) File.Delete(destination);
         }
         Directory.CreateDirectory(Path.Combine(runtime, "lang"));
-        foreach (var source in Directory.GetFiles(Path.Combine(directory, "lang"))) Link(source, Path.Combine(runtime, "lang", Path.GetFileName(source)));
+        foreach (string source in Directory.GetFiles(Path.Combine(directory, "lang"), "*.forge"))
+            Copy(source, Path.Combine(runtime, "lang", Path.GetFileName(source)));
+
         var upstreamPatcher = Assembly.LoadFrom(patch).GetType("ForgeFrameGen.Preloader", true)!;
+        var initialize = AccessTools.Method(upstreamPatcher, "Initialize") ?? throw new MissingMethodException("Upstream preloader Initialize");
+        var loadPlugin = AccessTools.Method(typeof(IL2CPPChainloader), "LoadPlugin") ?? throw new MissingMethodException("BepInEx LoadPlugin");
         var harmony = new Harmony("Community.ForgeFrameGen.Bootstrap");
-        harmony.Patch(AccessTools.Method(upstreamPatcher, "Initialize"), prefix: new HarmonyMethod(typeof(CommunityBootstrap), nameof(SkipOriginal)));
-        harmony.Patch(AccessTools.Method(typeof(IL2CPPChainloader), "LoadPlugin"), prefix: new HarmonyMethod(typeof(CommunityBootstrap), nameof(SelectImplementation)));
-        RuntimeFolder = runtime;
-        log.LogInfo("Community extension prepared from installed official ForgeFrameGen; original files unchanged.");
+        try
+        {
+            harmony.Patch(initialize, prefix: new HarmonyMethod(typeof(CommunityBootstrap), nameof(SkipOriginal)));
+            harmony.Patch(loadPlugin, prefix: new HarmonyMethod(typeof(CommunityBootstrap), nameof(SelectImplementation)));
+            RuntimeFolder = runtime;
+            log.LogInfo("Community full DLL runtime prepared. Original ForgeFrameGen files stay intact; no binary deltas used.");
+        }
+        catch
+        {
+            harmony.UnpatchSelf();
+            throw;
+        }
     }
+
     private static bool SkipOriginal() => RuntimeFolder == null;
+
     private static void SelectImplementation(PluginInfo pluginInfo, ref Assembly pluginAssembly)
     {
-        if (RuntimeFolder == null || pluginInfo.Metadata.GUID != "NAinfini.ForgeFrameGen") return;
-        _implementation ??= Assembly.LoadFrom(Path.Combine(RuntimeFolder, "ForgeFrameGen.Community.Runtime.dll"));
+        if (RuntimeFolder == null || pluginInfo.Metadata.GUID != PackageFiles.PluginId) return;
+        _implementation ??= Assembly.LoadFrom(Path.Combine(RuntimeFolder, ManagedFile));
         pluginAssembly = _implementation;
         AccessTools.Property(typeof(PluginInfo), "Location").SetValue(pluginInfo, _implementation.Location);
     }
-    private static void Link(string source, string target)
+
+    private static void Verify(string file, string expected)
+    {
+        if (!File.Exists(file) || !string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))), expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Unsupported official ForgeFrameGen version. Install 1.2.0: " + file);
+    }
+
+    private static void Copy(string source, string destination)
     {
         if (!File.Exists(source)) throw new FileNotFoundException(source);
-        if (File.Exists(target)) File.Delete(target);
-        if (!CreateHardLink(target, source, IntPtr.Zero)) File.Copy(source, target);
-    }
-    private static void Apply(string original, string delta, string target)
-    {
-        var input = File.ReadAllBytes(original);
-        using var reader = new BinaryReader(new GZipStream(File.OpenRead(delta), CompressionMode.Decompress));
-        if (!SHA256.HashData(input).SequenceEqual(reader.ReadBytes(32))) throw new InvalidDataException("Unsupported original ForgeFrameGen version: " + original);
-        var expected = reader.ReadBytes(32);
-        using var output = new MemoryStream();
-        while (true)
-        {
-            int kind = reader.ReadByte();
-            if (kind == 0) break;
-            int length = reader.ReadInt32();
-            if (length < 0 || length > 16 * 1024 * 1024) throw new InvalidDataException("Invalid patch length");
-            if (kind == 1) output.Write(input, reader.ReadInt32(), length);
-            else if (kind == 2) { var data = reader.ReadBytes(length); if (data.Length != length) throw new EndOfStreamException(); output.Write(data); }
-            else throw new InvalidDataException("Invalid patch operation");
-        }
-        var result = output.ToArray();
-        if (!SHA256.HashData(result).SequenceEqual(expected)) throw new InvalidDataException("Community patch checksum mismatch");
-        File.WriteAllBytes(target + ".tmp", result);
-        File.Move(target + ".tmp", target, true);
+        File.Copy(source, destination, true);
     }
 }

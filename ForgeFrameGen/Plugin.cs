@@ -12,7 +12,7 @@ namespace ForgeFrameGen;
 [BepInDependency("NAinfini.ForgeCore", ">=1.2.0")] // package-version: NAinfini-ForgeCore
 internal sealed class Plugin : BasePlugin
 {
-    internal const string Id = PackageFiles.PluginId, DisplayName = "Forge FrameGen", Version = "1.2.3"; // package-version: NAinfini-ForgeFrameGen
+    internal const string Id = PackageFiles.PluginId, DisplayName = "Forge FrameGen", Version = "1.2.5"; // package-version: NAinfini-ForgeFrameGen
     internal const string NativeFile = PackageFiles.NativeFile, DlssLibrary = "nvngx_dlss.dll", FsrLoader = "amd_fidelityfx_loader_dx12.dll";
     private const string InSettings = " Also in the game's settings (Video, Advanced Graphics), where a change applies at once.";
 
@@ -62,7 +62,6 @@ internal sealed class Plugin : BasePlugin
         Logger = ForgeCore.Log.For(Id);
         Info = Log;
         Folder = Path.GetDirectoryName(typeof(Plugin).Assembly.Location) ?? "";
-        InstallPreloaderIfMissing();
         FrameWarpAvailable = UnityEngine.SystemInfo.graphicsDeviceVendorID == 0x10DE && File.Exists(Path.Combine(Folder, "nvngx_latewarp.dll"));
         // A config written before Off moved from the mode to the upscaler says "Mode = Off"; that no longer parses (it would fall back to
         // DLAA and turn upscaling on), so it is read here once and becomes "Upscaler = Off".
@@ -126,20 +125,6 @@ internal sealed class Plugin : BasePlugin
 
     // BepInEx discovers patchers before plugins. A plugins-only copy installs the
     // bundled payload once, so the next launch can install the graphics hooks.
-    private void InstallPreloaderIfMissing()
-    {
-        var source = Path.Combine(Folder, "ForgeFrameGen.Preloader.payload");
-        var target = Path.Combine(Paths.BepInExRootPath, "patchers", "ForgeFrameGen.Preloader.dll");
-        if (File.Exists(target) || !File.Exists(source)) return;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(source, target, false);
-            Log.LogWarning("ForgeFrameGen preloader installed from the plugin folder. Restart GTFO once to enable frame generation.");
-        }
-        catch (System.Exception error) { Log.LogError("Could not install ForgeFrameGen preloader: " + error.Message); }
-    }
-
     /// <summary>The config file's [DLSS] section holds <c>Mode = Off</c>.</summary>
     private static bool StoredModeOff(string path)
     {

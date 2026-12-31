@@ -10,7 +10,6 @@
 #include "screen_pass.h"
 #include "xefg_latency.h"
 #include "warp_history.h"
-#include "independent_warp.h"
 #include "../tools/framewarp-probe/latewarp.h"
 #include <cmath>
 #include <cstdarg>
@@ -80,9 +79,6 @@ struct WarpCameraStamp { int frame = -1; int64_t qpc = 0; };
 std::array<WarpCameraStamp, 256> g_warpCameraStamps{};
 Latewarp g_warp;
 WarpHistory g_warpHistory;
-IndependentWarp g_independentWarp;
-std::atomic<bool> g_independentWanted{false};
-int64_t g_independentRetryAt = 0;
 std::atomic<bool> g_historyEnabled{false};
 uint32_t g_warpWidth = 0, g_warpHeight = 0;
 std::atomic<int> g_timingKind{0};
@@ -121,7 +117,7 @@ std::set<std::string> g_reasonsSeen;
 std::atomic<int> g_presenting{0}; // the frame whose render submission started last (render thread)
 struct FrameTiming {
     std::atomic<int> frame{-1};
-    std::atomic<int64_t> startUs{0}, inputQpc{0}, simQpc{0};
+    std::atomic<int64_t> startUs{0}, inputQpc{0};
 };
 std::array<FrameTiming, 256> g_timing{};
 std::atomic<int> g_commonLatencyUs{-1};
@@ -136,7 +132,6 @@ void TrackSimulationStart(int frame)
     auto& sample = g_timing[static_cast<unsigned>(frame) % g_timing.size()];
     sample.frame.store(-1, std::memory_order_release);
     sample.startUs.store(NowUs(), std::memory_order_relaxed);
-    LARGE_INTEGER sim{}; QueryPerformanceCounter(&sim); sample.simQpc=sim.QuadPart;
     int64_t input = 0;
     {
         std::lock_guard<std::mutex> lock(g_warpCameraLock);
@@ -357,7 +352,7 @@ void DisplayReleased() { g_displayTiming.Stop(); g_timingKind = 0; XeFgBackend()
 void TrackDisplay(IDXGISwapChain* chain, int kind) { g_timingKind = kind; if (kind != 3) g_displayTiming.Start(chain); }
 void ReadOutputDelay(int* fgUs, int* pcUs, int* fgSamples, int* pcSamples) {
     if (g_timingKind == 3) { ReadXeFgDelay(fgUs, pcUs, fgSamples, pcSamples); return; }
-    const auto measured = g_independentWarp.Active() ? g_independentWarp.Delay() : g_displayTiming.Read();
+    const auto measured = g_displayTiming.Read();
     *fgUs = measured.fgSubmitUs; *pcUs = measured.pcDisplayUs; *fgSamples = measured.submissionSamples; *pcSamples = measured.displaySamples;
 }
 
@@ -593,10 +588,7 @@ void StartWarpMouse()
     InterlockedExchange(&g_warpMouse->ready, 0);
     g_warpMouseProcess = startWarpInput();
 }
-void SetIndependentWarp(int enabled) { g_independentWanted = enabled != 0; }
-int ReadIndependentFps() { return g_independentWarp.Active() ? g_independentWarp.OutputFpsMilli() : -1; }
-void PublishIndependentWarp(ID3D12CommandQueue* queue) { g_independentWarp.Publish(queue); }
-void SetWarpHistory(int enabled) { g_historyEnabled = enabled != 0; g_independentWarp.SetHistory(enabled != 0); }
+void SetWarpHistory(int enabled) { g_historyEnabled = enabled != 0; }
 void SetFrameWarp(int enabled)
 {
     g_warpEnabled = enabled != 0;
@@ -650,9 +642,9 @@ void PublishWarpCamera(const FrameParams* params)
     g_cameraMouse = mouse;
     g_warpCamera = *params;
 }
-int FrameWarpStatus() { return g_independentWarp.Active() ? 2 : g_warpStatus.load(); }
+int FrameWarpStatus() { return g_warpStatus.load(); }
 void FrameWarpDiagnostics(long long* evaluated, int* reason, int* rendered, int* target) {
-    *evaluated = g_warpEvaluated.load() + g_independentWarp.Evaluations(); *reason = g_warpReason.load(); *rendered = g_warpRendered.load(); *target = g_warpTarget.load();
+    *evaluated = g_warpEvaluated.load(); *reason = g_warpReason.load(); *rendered = g_warpRendered.load(); *target = g_warpTarget.load();
 }
 
 void PublishWarpMovement(int frame, float horizontal, float vertical)
@@ -662,11 +654,11 @@ void PublishWarpMovement(int frame, float horizontal, float vertical)
     g_warpHorizontal = horizontal; g_warpVertical = vertical;
 }
 
-long long ReadFrameWarpCorrections() { return g_warpCorrections.load() + g_independentWarp.Corrections(); }
-int ReadFrameWarpInputUs() { return g_warpEnabled ? (g_independentWarp.Active() ? g_independentWarp.InputUs() : g_displayTiming.ReadInputDelay()) : -1; }
-int ReadInputDisplayUs() { return g_independentWarp.Active() ? g_independentWarp.InputUs() : g_timingKind == 3 ? ReadXeFgInputUs() : g_displayTiming.ReadInputDelay(); }
+long long ReadFrameWarpCorrections() { return g_warpCorrections.load(); }
+int ReadFrameWarpInputUs() { return g_warpEnabled ? g_displayTiming.ReadInputDelay() : -1; }
+int ReadInputDisplayUs() { return g_timingKind == 3 ? ReadXeFgInputUs() : g_displayTiming.ReadInputDelay(); }
 int ReadFrameWarpAdvanceUs() { return g_warpEnabled ? g_displayTiming.ReadInputAdvance() : -1; }
-int ReadFrameWarpGpuUs() { if(g_independentWarp.Active()) return g_independentWarp.GpuUs(); return g_warpEnabled && NowUs() - g_warpGpuAt.load() <= 2000000 ? g_warpGpuUs.load() : -1; }
+int ReadFrameWarpGpuUs() { return g_warpEnabled && NowUs() - g_warpGpuAt.load() <= 2000000 ? g_warpGpuUs.load() : -1; }
 
 bool LatestWarpTarget(const FrameParams& rendered, FrameParams& target, int64_t& inputQpc, bool& corrected)
 {
@@ -810,19 +802,15 @@ void LatchWarpCamera(unsigned slot)
         if (corrected) ++g_warpCorrections;
     }
 }
-bool RecordFrameWarp(unsigned slot, ID3D12GraphicsCommandList* list, ID3D12CommandQueue* queue, ID3D12Resource* source, ID3D12Resource* backbuffer, HWND window)
+bool RecordFrameWarp(unsigned slot, ID3D12GraphicsCommandList* list, ID3D12CommandQueue* queue, ID3D12Resource* source, ID3D12Resource* backbuffer)
 {
     g_warpInputQpc = 0; g_warpReferenceQpc = 0;
-    if ((!g_warpEnabled || !g_independentWanted) && g_independentWarp.Running()) g_independentWarp.Stop();
     if (!g_warpEnabled || g_warpStatus == 3 || slot >= g_slots.size()) return false;
     g_warpStatus = 1;
     if (Kind() != 1) { g_warpReason = 6; return false; }
     auto& inputs = g_slots[slot];
-    if (!inputs.filled || inputs.params.enabled != 0 || inputs.params.reset || !inputs.hasHud) { if (g_independentWarp.Running()) g_independentWarp.Stop(); g_warpReason = 1; return false; }
+    if (!inputs.filled || inputs.params.enabled != 0 || inputs.params.reset || !inputs.hasHud) { g_warpReason = 1; return false; }
     const auto& rendered = inputs.params;
-    if (g_independentWanted && NowUs() >= g_independentRetryAt) { const auto& t = g_timing[static_cast<unsigned>(rendered.frame) % g_timing.size()]; const int64_t sim = t.frame.load() == rendered.frame ? t.simQpc.load() : 0;
-        if (g_independentWarp.Capture(g_device.Get(),g_adapter.Get(),g_folder,window,list,source,inputs,sim,g_warp,LatestWarpTarget)) return false;
-        g_independentRetryAt = NowUs() + 3000000; }
     FrameParams target{}; int64_t inputQpc = 0; bool corrected = false;
     if (!LatestWarpTarget(rendered, target, inputQpc, corrected)) return false;
     const auto desc = backbuffer->GetDesc();
@@ -1029,7 +1017,7 @@ int ReadFrameLatency() { return NowUs() - g_commonLatencyAtUs.load() <= 3000000 
 
 void ReleaseInputs()
 {
-    g_independentWarp.Stop(); g_warp.releaseFeature(); g_warpHistory.Reset(); g_warpWidth = g_warpHeight = 0;
+    g_warp.releaseFeature(); g_warpHistory.Reset(); g_warpWidth = g_warpHeight = 0;
     for (auto &slot : g_slots) slot = SlotInputs{};
 }
 
